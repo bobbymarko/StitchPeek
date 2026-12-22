@@ -26,6 +26,9 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 
 die() { echo "release: $*" >&2; exit 1; }
 step() { echo; echo "== $* =="; }
+# has TEXT COMMAND…: does the command print TEXT? Not `| grep -q`: grep quits at the first match,
+# the command dies of SIGPIPE, and pipefail turns a match into a failure about a third of the time.
+has() { local text="$1" out; shift; out=$("$@" 2>&1) || true; [[ "$out" == *"$text"* ]]; }
 
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: release.sh X.Y.Z [notes.md]"
 # Snapshot the notes now: the clean build below deletes build/, where notes often live.
@@ -60,6 +63,8 @@ Scripts/notarize-mac.sh --check || die "notary login doesn't work — see Script
 echo "version $VERSION (latest published: ${LATEST:-none}); signing key matches the app"
 
 step "Version"
+# A release that stops before its commit puts these back, so it can simply be run again.
+trap 'git checkout -q -- VERSION StitchPeek.xcodeproj/project.pbxproj' EXIT
 echo "$VERSION" > VERSION
 python3 Scripts/generate_project.py >/dev/null
 
@@ -86,7 +91,7 @@ BUILT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Con
 [ "$BUILT" = "$VERSION" ] || die "built app says $BUILT, expected $VERSION"
 codesign --verify --deep --strict "$APP"
 for bundle in "$APP" "$APP"/Contents/PlugIns/*.appex; do
-  codesign -dv "$bundle" 2>&1 | grep -q "TeamIdentifier=$TEAM" || die "$bundle isn't signed by team $TEAM"
+  has "TeamIdentifier=$TEAM" codesign -dv "$bundle" || die "$bundle isn't signed by team $TEAM"
 done
 # Building registers this copy with macOS, which then lists StitchPeek twice in Open With.
 "$LSREGISTER" -u "$ROOT/$APP" >/dev/null 2>&1 || true
@@ -105,6 +110,7 @@ if [ -n "$(git status --porcelain)" ]; then
   git add VERSION StitchPeek.xcodeproj/project.pbxproj
   git commit -q -m "Release $VERSION"
 fi
+trap - EXIT
 git tag -a "v$VERSION" -m "StitchPeek $VERSION"
 git push -q origin main "v$VERSION"
 
@@ -133,7 +139,7 @@ swift Scripts/sign_update.swift verify "$CHECK/StitchPeek.zip" "$CHECK/StitchPee
 ditto -x -k "$CHECK/StitchPeek.zip" "$CHECK/unpacked"
 codesign --verify --deep --strict "$CHECK/unpacked/StitchPeek.app"
 xcrun stapler validate -q "$CHECK/unpacked/StitchPeek.app" || die "published app has no notarization ticket"
-spctl -a -t exec -vv "$CHECK/unpacked/StitchPeek.app" 2>&1 | grep -q "source=Notarized Developer ID" || die "Gatekeeper would block the published app"
+has "source=Notarized Developer ID" spctl -a -t exec -vv "$CHECK/unpacked/StitchPeek.app" || die "Gatekeeper would block the published app"
 PUBLISHED=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$CHECK/unpacked/StitchPeek.app/Contents/Info.plist")
 [ "$PUBLISHED" = "$VERSION" ] || die "published app says $PUBLISHED"
 LIVE=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
