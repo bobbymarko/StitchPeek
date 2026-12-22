@@ -5,9 +5,7 @@ import StitchKit
 
 /// Finder thumbnails for `.dst`.
 ///
-/// Parses decimated: above 50k stitches, points closer together than one output pixel are
-/// dropped. At icon sizes it is invisible, and it keeps the work well inside the budget
-/// Quick Look allows before it kills the extension.
+/// Draws the stitches as thread on the GPU, or as lines where there isn't one.
 final class ThumbnailProvider: QLThumbnailProvider {
 
     private static let log = Logger(subsystem: "com.bobbymarko.stitchpeek", category: "thumbnail")
@@ -22,7 +20,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
         }
 
         do {
-            let design = try DSTParser.parse(contentsOf: request.fileURL, decimated: true)
+            // Only the line fallback needs decimating: the GPU draws every stitch faster than
+            // decimation runs, and a rope needs its real length to be shaded right.
+            let design = try DSTParser.parse(contentsOf: request.fileURL, decimated: !ThreadRenderer.isAvailable)
 
             // Keep the design's aspect ratio rather than filling a square with dead fabric.
             let contextSize = design.fittedSize(max: request.maximumSize)

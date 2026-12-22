@@ -566,6 +566,7 @@ enum MarkupPicture {
         options.transform = transform
         options.drawsBackground = true
         options.drawsBorder = true
+        options.look = .preferred
         DesignRenderer.render(design, into: context, size: rect.size, background: DesignRenderer.fabricColor, options: options)
         context.restoreGState()
     }

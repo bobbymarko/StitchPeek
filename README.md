@@ -15,7 +15,7 @@ embroidery files.
 - **Updates itself** from GitHub Releases; **Send App Feedback** reports StitchPeek
   problems to the coding agents.
 
-![A 220,000-stitch spiral rendered by StitchKit](Design/example-render.png)
+![A 220,000-stitch spiral, drawn as lines](Design/example-render.png)
 
 Requires macOS 14+. Built with Swift 6, SwiftUI for the shell, AppKit/Core Graphics for
 rendering. Releases are signed with a Developer ID and notarized by Apple.
@@ -357,6 +357,24 @@ one-third-of-top rule, and run time assumes 650 stitches per minute; both are la
 estimates in the report because DST records neither. Checked against another DST tool's
 report for the same file, the stitch count, dimensions, trim count, thread length and bobbin
 figures all agree.
+
+## 3D thread
+
+Stitches are drawn as thread: each one a twisted rope that darkens where it dives into the
+fabric and catches the light mid-stitch, so satin columns get their sheen and fills their
+grain. It's used everywhere — viewer, index, exports, Finder icons and spacebar previews.
+**View → 3D Thread** (⌘3, or the cube in the viewer's toolbar) switches the app to thin lines,
+which show stitch direction and what's underneath. The choice is remembered; Quick Look always
+draws thread.
+
+The look is a port of the realistic view in
+[cli-anything-inkstitch](https://github.com/bobbymarko/cli-anything-inkstitch)'s editor
+(`GL_THREAD_VS` / `GL_THREAD_FS` in `editor.html`) to Metal, in `ThreadRenderer.swift`. Drawn from
+the same stitches at the same size the two match to within rounding (mean difference
+0.001/255), so change them together. One difference on purpose: at icon sizes, where a thread is
+thinner than a pixel, StitchPeek draws larger and scales down, because the shading otherwise
+turns to speckle. A 220,000-stitch design redraws in about 18 ms at 2200 × 1400. On a machine
+with no usable GPU everything falls back to lines.
 
 ## Zooming
 

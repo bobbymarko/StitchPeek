@@ -80,6 +80,9 @@ struct ViewCommands: Commands {
             .keyboardShortcut("m", modifiers: [.command, .shift])
             .disabled(viewer == nil)
 
+            Toggle("3D Thread", isOn: Bindable(ThreadLookSetting.shared).isRealistic)
+                .keyboardShortcut("3", modifiers: .command)
+
             // No key equivalent here on purpose: an app-wide plain "J" would fire while
             // typing into the feedback sheet. The viewer handles J itself.
             Toggle("Show Jump Stitches", isOn: Binding(

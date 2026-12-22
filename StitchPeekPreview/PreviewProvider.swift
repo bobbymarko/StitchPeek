@@ -45,11 +45,14 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
             contextSize: contextSize,
             isBitmap: false,
             drawUsing: { context, _ in
+                var options = DesignRenderer.Options()
+                options.rasterScale = 3        // room to enlarge the preview before it softens
                 DesignRenderer.render(
                     design,
                     into: context,
                     size: contextSize,
-                    background: DesignRenderer.fabricColor
+                    background: DesignRenderer.fabricColor,
+                    options: options
                 )
             }
         )

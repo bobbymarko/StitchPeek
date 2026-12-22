@@ -143,6 +143,7 @@ enum PDFReport {
         previewOptions.transform = nil               // fall back to the automatic fit
         previewOptions.drawsBackground = true
         previewOptions.drawsBorder = true
+        previewOptions.rasterScale = 4                // about 300 dpi in print
         DesignRenderer.render(
             design,
             into: context,

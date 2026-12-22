@@ -49,8 +49,21 @@ final class ViewerModel {
     }
 
     /// The design actually handed to the renderer this frame.
+    /// Realistic thread is drawn from a mesh on the GPU, which needs no lighter copy.
     var renderableDesign: Design {
-        isInteracting ? interactiveDesign : design
+        isInteracting && !drawsThread ? interactiveDesign : design
+    }
+
+    var drawsThread: Bool { ThreadLookSetting.shared.isRealistic && ThreadRenderer.isAvailable }
+
+    @ObservationIgnored private var cachedMesh: (colorVersion: Int, mesh: ThreadMesh)?
+    /// The design laid out for the GPU, rebuilt only when a colour changes.
+    var threadMesh: ThreadMesh? {
+        guard drawsThread else { return nil }
+        if let cachedMesh, cachedMesh.colorVersion == colorVersion { return cachedMesh.mesh }
+        let mesh = ThreadMesh(design)
+        cachedMesh = (colorVersion, mesh)
+        return mesh
     }
 
     // MARK: - Zoom
@@ -287,6 +300,8 @@ final class ViewerModel {
         options.maxStitch = stitchLimit
         options.drawsBackground = showBackground
         options.drawsBorder = false
+        options.look = ThreadLookSetting.shared.look
+        options.mesh = threadMesh
         return options
     }
 }

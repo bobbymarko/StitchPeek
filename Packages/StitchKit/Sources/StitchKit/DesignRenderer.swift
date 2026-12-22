@@ -35,6 +35,12 @@ public enum DesignRenderer {
         /// stroke widths stay in real points instead of scaling with the zoom.
         /// Must still map y-down design space onto the y-up context.
         public var transform: CGAffineTransform?
+        public var look: ThreadLook = .realistic
+        /// The design's stitches, if the caller keeps them between frames. Built when `nil`.
+        public var mesh: ThreadMesh?
+        /// Pixels per point for the realistic look, which is a picture rather than vector strokes.
+        /// `nil` matches the context, at 2 or better. Set it for PDF, where the context can't say.
+        public var rasterScale: CGFloat?
 
         public init() {}
     }
@@ -63,6 +69,71 @@ public enum DesignRenderer {
 
         let transform = options.transform
             ?? fittingTransform(for: design.bounds, in: size, padding: options.padding)
+        if options.look != .realistic || !drawThread(design, into: context, size: size, transform: transform, options: options) {
+            drawLines(design, into: context, transform: transform, options: options)
+        }
+
+        if options.drawsBorder {
+            context.setLineWidth(1)
+            context.setStrokeColor(
+                CGColor(srgbRed: borderComponents.red, green: borderComponents.green, blue: borderComponents.blue, alpha: 1)
+            )
+            context.stroke(CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5))
+        }
+    }
+
+    /// The realistic look. Returns false, having drawn nothing, when there is no GPU to draw it.
+    private static func drawThread(
+        _ design: Design, into context: CGContext, size: CGSize, transform: CGAffineTransform, options: Options
+    ) -> Bool {
+        guard ThreadRenderer.isAvailable else { return false }
+        let mesh = options.mesh ?? ThreadMesh(design)
+        let sewn = options.maxStitch.map { mesh.instanceCount(afterStitches: $0) } ?? Int.max
+        let ranges = mesh.blockRanges.map { $0.clamped(to: 0..<max(sewn, 0)) }
+        var scale = options.rasterScale ?? max(2, abs(context.userSpaceToDeviceSpaceTransform.a))
+        if options.rasterScale == nil {
+            // At icon sizes a thread is thinner than a pixel and the shading turns to speckle, so
+            // draw bigger and let the context average it down. About 8 px per mm is enough; the
+            // pixel cap keeps this to small pictures.
+            let pixelsPerMM = transform.a * 10 * scale
+            let room = (4_000_000 / max(size.width * size.height * scale * scale, 1)).squareRoot()
+            scale *= max(1, min(4, 8 / max(pixelsPerMM, 0.01), room))
+        }
+
+        func draw(_ ranges: [Range<Int>], alpha: CGFloat) -> Bool {
+            guard ranges.contains(where: { !$0.isEmpty }) else { return true }
+            guard let image = ThreadRenderer.image(mesh, ranges: ranges, transform: transform, size: size, scale: scale)
+            else { return false }
+            context.saveGState()
+            context.setAlpha(alpha)
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+            context.restoreGState()
+            return true
+        }
+
+        if let isolated = options.isolatedBlockIndex, ranges.indices.contains(isolated) {
+            // The dimmed blocks go down as one picture, so overlapping stitches don't build back up.
+            var others = ranges
+            others[isolated] = 0..<0
+            guard draw(others, alpha: options.dimmedAlpha), draw([ranges[isolated]], alpha: 1) else { return false }
+        } else {
+            guard draw(ranges, alpha: 1) else { return false }
+        }
+
+        if options.showsJumps {
+            var remaining = options.maxStitch ?? Int.max
+            for block in design.blocks where remaining > 0 {
+                drawJumps(block, transform: transform, into: context, lineWidth: 1)
+                remaining -= block.stitchCount
+            }
+        }
+        return true
+    }
+
+    private static func drawLines(
+        _ design: Design, into context: CGContext, transform: CGAffineTransform, options: Options
+    ) {
         let scale = transform.a                     // uniform; d is -scale
         let lineWidth = options.lineWidth ?? max(0.6, 0.4 * scale)
 
@@ -108,14 +179,6 @@ public enum DesignRenderer {
             context.setStrokeColor(cgColor(block.color, alpha: alpha))
             context.addPath(path)
             context.strokePath()
-        }
-
-        if options.drawsBorder {
-            context.setLineWidth(1)
-            context.setStrokeColor(
-                CGColor(srgbRed: borderComponents.red, green: borderComponents.green, blue: borderComponents.blue, alpha: 1)
-            )
-            context.stroke(CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5))
         }
     }
 

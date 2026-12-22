@@ -20,6 +20,7 @@ struct DesignCanvasView: NSViewRepresentable {
         // Read here so SwiftUI redraws the canvas when the marks or the mode change.
         _ = model.annotations
         _ = model.selectedAnnotationID
+        _ = ThreadLookSetting.shared.look
         if view.isMarkingUp != model.isMarkingUp {
             view.isMarkingUp = model.isMarkingUp
             view.window?.invalidateCursorRects(for: view)
@@ -60,12 +61,14 @@ final class DesignCanvasNSView: NSView {
         context.setFillColor(DesignRenderer.fabricColor)
         context.fill(bounds)
 
+        var options = model.renderOptions(showBackground: false)
+        options.rasterScale = window?.backingScaleFactor ?? 2
         DesignRenderer.render(
             model.renderableDesign,
             into: context,
             size: bounds.size,
             background: nil,
-            options: model.renderOptions(showBackground: false)
+            options: options
         )
 
         let transform = model.transform

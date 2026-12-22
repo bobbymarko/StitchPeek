@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 ///     stitchdump records <file.dst>   canonical "x,y,command" lines — diff this against
 ///                                     Scripts/reference_decoder.py over any corpus
 ///     stitchdump stats   <file.dst>   parsed summary
-///     stitchdump png     <file.dst> <out.png> [size]   render through DesignRenderer
+///     stitchdump png     <file.dst> <out.png> [size] [lines]   render through DesignRenderer
 ///     stitchdump emb     <file.emb>   canonical text dump of a Wilcom EMB's readable data —
 ///                                     diff against Scripts/emb_reference.py dump
 ///     stitchdump embpng  <file.emb> <out.png>   the Quick Look preview, rendered to a PNG
@@ -84,7 +84,9 @@ case "png":
     do {
         let design = try DSTParser.parse(contentsOf: url)
         let size = design.fittedSize(max: CGSize(width: side, height: side))
-        guard let image = DesignRenderer.image(design, size: size, scale: 2) else { fail("render failed") }
+        var options = DesignRenderer.Options()
+        if arguments.contains("lines") { options.look = .lines }
+        guard let image = DesignRenderer.image(design, size: size, scale: 2, options: options) else { fail("render failed") }
         let out = URL(fileURLWithPath: arguments[2])
         guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             fail("cannot write \(out.path)")

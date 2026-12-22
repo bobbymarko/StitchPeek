@@ -81,6 +81,11 @@ struct DetailView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 52)
 
+            Toggle(isOn: Bindable(ThreadLookSetting.shared).isRealistic) {
+                Label("3D Thread", systemImage: "cube")
+            }
+            .help("Draw stitches as thread, or as thin lines (⌘3)")
+
             Toggle(isOn: Binding(get: { model.showsJumps }, set: { model.showsJumps = $0 })) {
                 Label("Jumps", systemImage: "arrow.triangle.branch")
             }

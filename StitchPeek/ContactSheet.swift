@@ -264,6 +264,8 @@ enum ContactSheet {
         var options = DesignRenderer.Options()
         options.drawsBackground = true
         options.drawsBorder = true
+        options.look = .preferred
+        options.rasterScale = 4        // about 300 dpi in print
         DesignRenderer.render(design, into: context, size: box.size, background: DesignRenderer.fabricColor, options: options)
         context.restoreGState()
     }

@@ -104,26 +104,30 @@ final class OpenDesign: Identifiable {
         var width: Int
         var height: Int
         var colorVersion: Int
+        var look: ThreadLook
     }
 
     // Not observed: it is filled in from inside a view body, and an observed write there
     // would schedule another body evaluation.
     @ObservationIgnored private var cachedThumbnail: (key: ThumbnailKey, image: CGImage)?
 
-    /// A rendered thumbnail at `size` points, cached until the size or colours change.
-    /// Draws the model's interaction copy, which is decimated for very large designs and
-    /// carries the current recolours.
+    /// A rendered thumbnail at `size` points, cached until the size, colours or look change.
     func thumbnail(size: CGSize, scale: CGFloat) -> CGImage? {
         let key = ThumbnailKey(
             width: Int(size.width * scale),
             height: Int(size.height * scale),
-            colorVersion: model.colorVersion
+            colorVersion: model.colorVersion,
+            look: ThreadLookSetting.shared.look
         )
         if let cachedThumbnail, cachedThumbnail.key == key { return cachedThumbnail.image }
 
         var options = DesignRenderer.Options()
         options.drawsBorder = false
-        guard let image = DesignRenderer.image(model.interactiveDesign, size: size, scale: scale, options: options) else {
+        options.look = key.look
+        options.mesh = model.threadMesh
+        // Lines are drawn from the copy that is decimated for very large designs.
+        let design = model.drawsThread ? model.design : model.interactiveDesign
+        guard let image = DesignRenderer.image(design, size: size, scale: scale, options: options) else {
             return nil
         }
         cachedThumbnail = (key, image)
