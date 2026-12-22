@@ -4,18 +4,15 @@ import StitchKit
 import UniformTypeIdentifiers
 
 extension UTType {
-    /// Declared in the host app's Info.plist under `UTExportedTypeDeclarations`.
-    static let tajimaDST = UTType(exportedAs: "com.bobbymarko.stitchpeek.tajima-dst")
-    /// Embrilliance's identifier for the same format, imported in Info.plist. On a machine
-    /// where Embrilliance is installed this is the type a .dst actually resolves to.
-    static let embrillianceDST = UTType(importedAs: "com.britonleap.dst")
-    static var dstTypes: [UTType] { [.tajimaDST, .embrillianceDST] }
-    /// Wilcom EmbroideryStudio / Hatch design, declared in Info.plist. Opens in its own window.
-    static let wilcomEMB = UTType(exportedAs: "com.bobbymarko.stitchpeek.wilcom-emb")
-    /// Embrilliance's identifier for .emb, imported in Info.plist — what a .emb resolves to
-    /// where Embrilliance is installed.
-    static let embrillianceEMB = UTType(importedAs: "com.britonleap.emb")
-    static var embTypes: [UTType] { [.wilcomEMB, .embrillianceEMB] }
+    /// Every type this Mac knows for an extension. Several embroidery apps declare their own
+    /// type for .dst and .emb, and which one a file resolves to depends on what's installed, so
+    /// the open panel asks the system rather than listing the ones we've met.
+    private static func all(forExtension ext: String) -> [UTType] {
+        types(tag: ext, tagClass: .filenameExtension, conformingTo: nil)
+    }
+    static var dstTypes: [UTType] { all(forExtension: "dst") }
+    /// Wilcom EmbroideryStudio / Hatch design. Opens in its own tab.
+    static var embTypes: [UTType] { all(forExtension: "emb") }
 }
 
 enum IndexLayout: String, CaseIterable, Identifiable {
@@ -162,7 +159,8 @@ final class DesignCollection: Identifiable {
     var visibleDesign: OpenDesign? {
         path.last.flatMap { design($0) }
     }
-    /// Navigation: empty shows the index; one id shows that design.
+    /// Empty shows the index; one id shows that design. Only single-design tabs show a design:
+    /// clicking one in a batch's index opens a tab of its own (`Library.openInTab`).
     var path: [OpenDesign.ID] = []
     var isLoading = false
 
@@ -202,16 +200,6 @@ final class DesignCollection: Identifiable {
 
     func design(_ id: OpenDesign.ID) -> OpenDesign? {
         designs.first { $0.id == id }
-    }
-
-    func index(of id: OpenDesign.ID) -> Int? {
-        designs.firstIndex { $0.id == id }
-    }
-
-    func neighbor(of id: OpenDesign.ID, offset: Int) -> OpenDesign? {
-        guard let index = index(of: id) else { return nil }
-        let target = index + offset
-        return designs.indices.contains(target) ? designs[target] : nil
     }
 
     func remove(_ id: OpenDesign.ID) {
@@ -292,6 +280,21 @@ final class Library {
         collections[collection.id] = collection
         load(accepted, into: collection)
         place(collection)
+    }
+
+    /// Opens one design from a batch's index in its own tab, or brings that tab forward if it
+    /// is already open. The tab shares the batch's `OpenDesign`, so recolors and markup show on
+    /// the index tile too, and there is never a second copy writing the same markup file.
+    func openInTab(_ openDesign: OpenDesign) {
+        if let existing = collections.values.first(where: { $0.path == [openDesign.id] }) {
+            openWindow?(existing.id)
+            return
+        }
+        let collection = DesignCollection()
+        collection.designs = [openDesign]
+        collection.path = [openDesign.id]
+        collections[collection.id] = collection
+        requestWindow(for: collection)
     }
 
     func add(_ urls: [URL], to collection: DesignCollection) {

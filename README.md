@@ -18,7 +18,7 @@ embroidery files.
 ![A 220,000-stitch spiral rendered by StitchKit](Design/example-render.png)
 
 Requires macOS 14+. Built with Swift 6, SwiftUI for the shell, AppKit/Core Graphics for
-rendering. Personal-machine distribution only — local ad-hoc signing, no notarization.
+rendering. Releases are signed with a Developer ID and notarized by Apple.
 
 ---
 
@@ -81,12 +81,23 @@ StitchPeek's own `com.bobbymarko.stitchpeek.tajima-dst` — so declaring only ou
 means the Quick Look extensions are never asked to do anything. (AutoCAD sheet sets and some
 data-set exports also use `.dst`; check with `mdls -name kMDItemContentType` before assuming.)
 
+And it isn't only Embrilliance: **ZigZag** brings `dev.zigzag.dst`, which outranks both, and
+installing it made StitchPeek vanish from *Open With* for every `.dst`. The next app will do
+the same with a name nobody can predict.
+
 StitchPeek therefore:
 
 - **exports** `com.bobbymarko.stitchpeek.tajima-dst` (so `.dst` still has a type if
   Embrilliance is ever removed),
-- **imports** `com.britonleap.dst`, and
-- lists **both** in each extension's `QLSupportedContentTypes`.
+- **imports** `com.britonleap.dst` and `dev.zigzag.dst`,
+- lists **all three** in each extension's `QLSupportedContentTypes`, and
+- claims `.dst` and `.emb` **by extension** as well (`CFBundleTypeExtensions`), which matches
+  whatever type the file resolves to, so *Open With* can't go stale again. The open panel
+  likewise asks the system for every type the extension maps to.
+
+**Quick Look has no by-extension equivalent.** If previews and thumbnails stop after some new
+embroidery app is installed, find the type it introduced (`mdls -name kMDItemContentType
+some.dst`) and add it to both extensions' lists and the imports.
 
 Embrilliance ships no Quick Look plugins of its own, so previews and thumbnails do not
 compete — StitchPeek is the only provider either way.
@@ -288,15 +299,15 @@ tab is showing fills it rather than adding another. These are native macOS windo
 ⌃Tab / ⇧⌘] switch between them, a tab can be dragged out into its own window (or *Window →
 Move Tab to New Window*), and *Window → Merge All Windows* gathers them back. A batch tab is
 named for the folder it came from; if two open tabs would share that name, they're named for
-their first design instead ("dw-bp-alma + 21 more").
+their first design instead ("sleeve-logo + 21 more").
 
 The index has two arrangements, switched from the toolbar:
 
 - **Grid** — a contact sheet of tiles, name and size under each.
 - **Filmstrip** — one design per row with a larger preview and the full numbers beside it.
 
-Click a design to go into the viewer; the back button returns to the index. In the viewer,
-← and → step through the batch without going back out. Right-click a tile to reveal it in
+Click a design and it opens in **its own tab**, leaving the index where it was; click one
+that's already open and its tab comes forward. Right-click a tile to reveal it in
 Finder or drop it from the window; ＋ adds more files to the batch. *File → Open Recent* is
 the app's own list, kept as security-scoped bookmarks — `NSDocumentController` records
 nothing for a sandboxed app without `NSDocument`, and a bookmark is the only thing that
@@ -370,14 +381,14 @@ Updates turns the automatic check off.
 Every release is signed with an Ed25519 key that never leaves the release machine; the app
 carries the public half and refuses any download whose signature doesn't verify, whose
 bundle identifier or version is wrong, or whose code signature is broken. That's the check
-standing in for notarization — a compromised GitHub account still can't push an update.
+that matters even with notarization — a compromised GitHub account still can't push an update.
 
 To replace itself the host app can't be sandboxed, so it isn't; the two Quick Look
 extensions, which are what touch files from anywhere, still are.
 
-**The first install on a Mac is by hand** (1.0.0 had no updater): download `StitchPeek.zip`
-from the latest release, unzip into Applications, right-click → Open once to get past
-Gatekeeper. Everything after that arrives through the banner.
+**The first install on a Mac is by hand**: download `StitchPeek.zip` from the latest release,
+unzip it into Applications and open it. Releases from 1.5.0 on are notarized, so there is no
+right-click → Open step. Everything after that arrives through the banner.
 
 ## Markup
 
@@ -437,8 +448,12 @@ Scripts/release.sh 1.2.0 [notes.md]
 ```
 
 Refuses to run on a dirty tree, for a version that isn't newer, or when the signing key
-doesn't match the app's; otherwise bumps `VERSION`, tests, builds clean, signs, tags,
-publishes, and downloads the release back to verify it exactly as the app will. The signing
+doesn't match the app's; otherwise bumps `VERSION`, tests, builds clean, signs with the
+Developer ID certificate, has Apple notarize it, tags, publishes, and downloads the release
+back to verify it exactly as the app and Gatekeeper will. Nothing is pushed until Apple has
+accepted the build. It needs the We Found Adventure, LLC *Developer ID Application*
+certificate and the `wfa-notary` login in the keychain (`Scripts/notarize-mac.sh --check`), so
+run it from a normal Terminal, not over SSH. Building from source needs neither. The signing
 key lives at `~/.config/stitchpeek/update-signing-key` — **back it up**; without it no
 installed copy will ever accept another update.
 

@@ -103,6 +103,25 @@
 				</array>
 			</dict>
 		</dict>
+		<!-- And again: ZigZag (dev.zigzag.studio) brings dev.zigzag.dst, which outranks both of the
+		     others where it is installed. -->
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.zigzag.dst</string>
+			<key>UTTypeDescription</key>
+			<string>Tajima Embroidery Design</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dst</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>com.britonleap.dst</string>
@@ -164,6 +183,24 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.britonleap.dst</string>
+				<string>dev.zigzag.dst</string>
+			</array>
+		</dict>
+		<!-- By extension, whatever type the file resolves to. The entries above only match types
+		     we have heard of, so each new app that declares its own .dst type used to push
+		     StitchPeek out of Open With entirely. This one can't go stale. It has to be a
+		     separate entry: CFBundleTypeExtensions is ignored next to LSItemContentTypes. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Embroidery Design</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>dst</string>
+				<string>emb</string>
 			</array>
 		</dict>
 	</array>

@@ -61,8 +61,9 @@ Scripts/release.sh 1.2.0 notes.md     # or hand-written notes
 ```
 
 It refuses a dirty tree, a version that isn't newer, or a signing key that doesn't match the
-app; then bumps, tests, builds clean, signs, tags, pushes, publishes, and verifies the
-published assets the way the app will. Installed copies offer the update at next launch or
+app; then bumps, tests, builds clean, signs with the LLC's Developer ID (team 48RK95NHRA),
+notarizes, tags, pushes, publishes, and verifies the published assets the way the app and
+Gatekeeper will. The project itself stays ad-hoc signed; only the script signs for release. Installed copies offer the update at next launch or
 within six hours.
 
 - The Ed25519 signing key is at `~/.config/stitchpeek/update-signing-key`. Never commit it,

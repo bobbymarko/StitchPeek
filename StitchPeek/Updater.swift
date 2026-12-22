@@ -13,7 +13,7 @@ import SwiftUI
 /// 2. **Download** `StitchPeek.zip` and `StitchPeek.zip.sig` from that release.
 /// 3. **Verify** the Ed25519 signature against the public key compiled in below. The private
 ///    key never leaves the release machine, so a compromised GitHub account still cannot
-///    ship an update — this is the check that stands in for notarization.
+///    ship an update — notarization alone would not stop that.
 /// 4. **Validate** the unpacked app: same bundle identifier, the version the release
 ///    claims, and a code signature that verifies.
 /// 5. **Install** by staging the new app beside the current one, quitting, and letting a

@@ -1,10 +1,8 @@
 import StitchKit
 import SwiftUI
 
-/// The viewer for one design: canvas, inspector, scrubber. Reached from the index, with
-/// previous/next to step through a batch without going back out.
+/// The viewer for one design: canvas, inspector, scrubber. Always a tab of its own.
 struct DetailView: View {
-    let collection: DesignCollection
     let openDesign: OpenDesign
     @State private var showsInspector = true
 
@@ -12,9 +10,6 @@ struct DetailView: View {
     private let tick = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
     private var model: ViewerModel { openDesign.model }
-    private var position: Int { (collection.index(of: openDesign.id) ?? 0) + 1 }
-    private var previous: OpenDesign? { collection.neighbor(of: openDesign.id, offset: -1) }
-    private var next: OpenDesign? { collection.neighbor(of: openDesign.id, offset: 1) }
 
     var body: some View {
         DesignCanvasView(model: model)
@@ -26,13 +21,12 @@ struct DetailView: View {
                     .inspectorColumnWidth(min: 240, ideal: 280, max: 380)
             }
             .navigationTitle(openDesign.displayName)
-            .navigationSubtitle(collection.designs.count > 1
-                                ? "\(position) of \(collection.designs.count)  ·  \(model.design.stitchCount.formatted()) stitches"
-                                : "\(model.design.stitchCount.formatted()) stitches")
+            .navigationSubtitle("\(model.design.stitchCount.formatted()) stitches")
+            // Nothing to go back to: the batch's index, if there is one, is its own tab.
+            .navigationBarBackButtonHidden()
             .onReceive(tick) { _ in model.advancePlayback() }
             .onChange(of: model.isMarkingUp) { _, on in if on { showsInspector = true } }
             .background(hiddenShortcuts)
-            .id(openDesign.id)      // fresh canvas state when stepping to a neighbour
     }
 
     // MARK: - Scrubber
@@ -69,17 +63,6 @@ struct DetailView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if collection.designs.count > 1 {
-            ToolbarItemGroup(placement: .navigation) {
-                Button("Previous", systemImage: "chevron.left") { step(to: previous) }
-                    .disabled(previous == nil)
-                    .help("Previous design (←)")
-                Button("Next", systemImage: "chevron.right") { step(to: next) }
-                    .disabled(next == nil)
-                    .help("Next design (→)")
-            }
-        }
-
         ToolbarItemGroup {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.zoomOut() }
                 .help("Zoom out (⌘−)")
@@ -121,11 +104,6 @@ struct DetailView: View {
         }
     }
 
-    private func step(to target: OpenDesign?) {
-        guard let target else { return }
-        collection.path = [target.id]
-    }
-
     private func export(_ format: Exporter.Format) {
         Exporter.export(
             model: model,
@@ -145,10 +123,6 @@ struct DetailView: View {
                 .keyboardShortcut("j", modifiers: [])
             Button("") { export(.pdf) }
                 .keyboardShortcut("e", modifiers: .command)
-            Button("") { step(to: previous) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { step(to: next) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
         }
         .opacity(0)
         .frame(width: 0, height: 0)

@@ -357,10 +357,10 @@ PROJECT_COMMON = {
     "MACOSX_DEPLOYMENT_TARGET": DEPLOYMENT_TARGET,
     "SDKROOT": "macosx",
     "SWIFT_VERSION": SWIFT_VERSION,
-    # Personal machine only: no notarization, so no hardened runtime to work around.
+    # Local builds are ad-hoc signed ("Sign to Run Locally"), so anyone can build without a
+    # certificate or a keychain prompt. Scripts/release.sh overrides all of this with the
+    # Developer ID certificate and the hardened runtime that notarization needs.
     "ENABLE_HARDENED_RUNTIME": "NO",
-    # Sign to Run Locally. Ad-hoc needs no private key, so builds never stop on a
-    # keychain prompt. Switch to a Development team in Xcode if you ever distribute.
     "CODE_SIGN_STYLE": "Manual",
     "CODE_SIGN_IDENTITY": '"-"',
     "CODE_SIGNING_REQUIRED": "YES",

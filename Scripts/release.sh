@@ -3,10 +3,14 @@
 #
 #     Scripts/release.sh 1.2.0 [notes.md]
 #
-# Bumps VERSION, regenerates the project, runs the tests, does a clean Release build,
-# zips and signs it, tags, pushes, publishes the GitHub release, then downloads the assets
-# back and verifies them exactly as the app will. Refuses to run on a dirty tree, off main,
-# for a version that isn't newer, or with a signing key that doesn't match the app's.
+# Bumps VERSION, regenerates the project, runs the tests, does a clean Release build signed
+# with the Developer ID certificate, has Apple notarize it, signs the zip for the updater,
+# tags, pushes, publishes the GitHub release, then downloads the assets back and verifies them
+# as both the app and Gatekeeper will. Refuses to run on a dirty tree, off main, for a version
+# that isn't newer, with a signing key that doesn't match the app's, or without the certificate
+# and notary login. Nothing is tagged or pushed until Apple has accepted the app.
+#
+# Run from a normal Terminal session: SSH can't read the login keychain.
 #
 # Without a notes file, the notes are the commit subjects since the last release.
 set -euo pipefail
@@ -16,6 +20,8 @@ NOTES_FILE="${2:-}"
 REPO="bobbymarko/StitchPeek"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/release"
+TEAM="48RK95NHRA"    # We Found Adventure, LLC
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 die() { echo "release: $*" >&2; exit 1; }
@@ -47,30 +53,50 @@ fi
 APP_KEY=$(sed -n 's/.*static let publicKey = "\(.*\)".*/\1/p' StitchPeek/Updater.swift)
 SIGN_KEY=$(swift Scripts/sign_update.swift public-key) || die "no signing key — see Scripts/sign_update.swift"
 [ "$APP_KEY" = "$SIGN_KEY" ] || die "signing key doesn't match the public key compiled into Updater.swift"
+# By fingerprint: names can repeat, and a certificate from another team would sign happily.
+IDENTITY=$(security find-identity -v -p codesigning | awk -v t="($TEAM)" '/Developer ID Application/ && index($0, t) {print $2; exit}')
+[ -n "$IDENTITY" ] || die "no Developer ID Application certificate for team $TEAM in the keychain"
+Scripts/notarize-mac.sh --check || die "notary login doesn't work — see Scripts/notarize-mac.sh"
 echo "version $VERSION (latest published: ${LATEST:-none}); signing key matches the app"
 
 step "Version"
 echo "$VERSION" > VERSION
 python3 Scripts/generate_project.py >/dev/null
 
-step "Tests"
-swift test --package-path Packages/StitchKit 2>&1 | tail -1
-
-step "Clean Release build"
+step "Tests and clean Release build"
 rm -rf build
+mkdir -p "$OUT"
+# Side by side: the tests use Packages/StitchKit/.build, the app build/.
+swift test --package-path Packages/StitchKit > "$OUT/tests.log" 2>&1 &
+TESTS=$!
+# The project itself stays ad-hoc signed so anyone can build it; releases override that here.
+BUILD_OK=1
 xcodebuild -project StitchPeek.xcodeproj -scheme StitchPeek -configuration Release \
-  -derivedDataPath build build 2>&1 | grep -E "error:|\*\* BUILD" | sort -u
+  -derivedDataPath build build \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" \
+  ENABLE_HARDENED_RUNTIME=YES CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+  OTHER_CODE_SIGN_FLAGS=--timestamp > "$OUT/build.log" 2>&1 || BUILD_OK=0
+wait "$TESTS" || { tail -30 "$OUT/tests.log" >&2; die "tests failed"; }
+tail -1 "$OUT/tests.log"
+[ "$BUILD_OK" = 1 ] || { grep -E "error:" "$OUT/build.log" | sort -u >&2; die "build failed — see $OUT/build.log"; }
+echo "build succeeded"
 APP="build/Build/Products/Release/StitchPeek.app"
 [ -d "$APP" ] || die "build produced no app"
 BUILT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
 [ "$BUILT" = "$VERSION" ] || die "built app says $BUILT, expected $VERSION"
 codesign --verify --deep --strict "$APP"
+for bundle in "$APP" "$APP"/Contents/PlugIns/*.appex; do
+  codesign -dv "$bundle" 2>&1 | grep -q "TeamIdentifier=$TEAM" || die "$bundle isn't signed by team $TEAM"
+done
+# Building registers this copy with macOS, which then lists StitchPeek twice in Open With.
+"$LSREGISTER" -u "$ROOT/$APP" >/dev/null 2>&1 || true
 
-step "Archive and sign"
-mkdir -p "$OUT"
+step "Archive, notarize and sign"
 rm -f "$OUT/StitchPeek.zip" "$OUT/StitchPeek.zip.sig"
 # ditto, not zip: keeps the bundle's symlinks and code signature intact.
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/StitchPeek.zip"
+# Rewrites the zip with the stapled app, so this has to come before the updater signature.
+Scripts/notarize-mac.sh "$OUT/StitchPeek.zip"
 swift Scripts/sign_update.swift sign "$OUT/StitchPeek.zip" > "$OUT/StitchPeek.zip.sig"
 swift Scripts/sign_update.swift verify "$OUT/StitchPeek.zip" "$OUT/StitchPeek.zip.sig" "$APP_KEY"
 
@@ -106,6 +132,8 @@ gh release download "v$VERSION" -R "$REPO" --dir "$CHECK"
 swift Scripts/sign_update.swift verify "$CHECK/StitchPeek.zip" "$CHECK/StitchPeek.zip.sig" "$APP_KEY"
 ditto -x -k "$CHECK/StitchPeek.zip" "$CHECK/unpacked"
 codesign --verify --deep --strict "$CHECK/unpacked/StitchPeek.app"
+xcrun stapler validate -q "$CHECK/unpacked/StitchPeek.app" || die "published app has no notarization ticket"
+spctl -a -t exec -vv "$CHECK/unpacked/StitchPeek.app" 2>&1 | grep -q "source=Notarized Developer ID" || die "Gatekeeper would block the published app"
 PUBLISHED=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$CHECK/unpacked/StitchPeek.app/Contents/Info.plist")
 [ "$PUBLISHED" = "$VERSION" ] || die "published app says $PUBLISHED"
 LIVE=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)

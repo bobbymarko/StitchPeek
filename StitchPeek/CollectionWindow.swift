@@ -194,7 +194,7 @@ struct CollectionView: View {
             IndexView(collection: collection)
                 .navigationDestination(for: OpenDesign.ID.self) { id in
                     if let openDesign = collection.design(id) {
-                        DetailView(collection: collection, openDesign: openDesign)
+                        DetailView(openDesign: openDesign)
                     } else {
                         ContentUnavailableView("Design Removed", systemImage: "xmark.rectangle")
                     }

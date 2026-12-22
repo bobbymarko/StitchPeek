@@ -3,8 +3,8 @@ import StitchKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The first screen for a batch: every design as a tile or a filmstrip row. Click one to
-/// go into the viewer; the navigation back button returns here.
+/// The first screen for a batch: every design as a tile or a filmstrip row. Click one to open
+/// it in a tab of its own; this index stays where it is.
 struct IndexView: View {
     @Bindable var collection: DesignCollection
     @State private var isTargeted = false
@@ -103,12 +103,12 @@ struct IndexView: View {
     // MARK: Actions
 
     private func open(_ openDesign: OpenDesign) {
-        collection.path = [openDesign.id]
+        Library.shared.openInTab(openDesign)
     }
 
     @ViewBuilder
     private func contextMenu(for openDesign: OpenDesign) -> some View {
-        Button("Open") { open(openDesign) }
+        Button("Open in Tab") { open(openDesign) }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([openDesign.url]) }
         Divider()
         Button("Remove from Window") { collection.remove(openDesign.id) }
